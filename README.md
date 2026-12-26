@@ -9,7 +9,7 @@ I’m a dedicated **.NET Developer** with a strong focus on building **scalable 
 ## 💻 Technologies I Work With
 
 - **Languages**: C#, JavaScript, TypeScript
-- **Frameworks**: .NET 8, ASP.NET Core
+- **Frameworks**: .NET 10, ASP.NET Core
 - **Frontend**: Blazor, Angular, HTML, CSS
 - **Databases**: SQL Server, MongoDB
 - **Tools**: Visual Studio, Git, Postman, Swagger
