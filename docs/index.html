@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yuma, .NET developer</title>
+<meta name="description" content="Interactive profile of Yuma, .NET developer and API engineer.">
+<style>
+:root{color-scheme:dark;--bg:#12191c;--raise:#1c262a;--line:#2f3d43;--ink:#ebe3d8;--muted:#93a1a6;--amber:#dba062;--ember:#e8694e;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--mono)}
+main{max-width:1040px;margin:auto;padding:40px 20px 72px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;margin:0 0 16px;color:var(--amber);text-wrap:balance}
+h2{font-size:22px;margin:0 0 6px}
+p{margin:0 0 16px;max-width:62ch}
+.muted{color:var(--muted);font-size:14px}
+a{color:var(--amber);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:center}
+#face{width:100%;display:block;cursor:crosshair}
+section{margin-top:72px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.links{display:flex;gap:24px}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button[aria-pressed=false]{color:var(--muted);background:none}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c)}
+[aria-pressed=false] .key{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.row{margin:18px 0}
+.row .name{font-size:14px;overflow-wrap:anywhere}
+.track{display:flex;align-items:center;height:28px}
+.track .seg{height:18px;min-width:2px;margin-right:2px;background:var(--c);transition:width .45s cubic-bezier(.2,.8,.2,1),opacity .15s;border:0;border-radius:0;padding:0;min-height:0;flex:none}
+.track .seg.end{border-radius:0 4px 4px 0}
+.track:hover .seg:not(:hover){opacity:.45}
+.total{font-size:14px;color:var(--muted);margin-left:8px;white-space:nowrap}
+#tip{position:fixed;z-index:2;pointer-events:none;background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;line-height:1.45;max-width:260px;overflow-wrap:anywhere}
+#tip b{display:block;font-size:16px}
+#graph{width:100%;height:520px;display:block;border:1px solid var(--line);border-radius:10px;cursor:grab}
+#graph:active{cursor:grabbing}
+table{border-collapse:collapse;font-size:14px;margin-top:12px}
+td,th{text-align:left;padding:6px 20px 6px 0;border-bottom:1px solid var(--line)}
+td:last-child,th:last-child{text-align:right;padding-right:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;color:var(--muted);font-size:14px}
+.scroll{overflow-x:auto}
+@media (max-width:760px){.hero{grid-template-columns:minmax(0,1fr);gap:24px}section{margin-top:56px}#graph{height:460px}}
+@media (prefers-reduced-motion:reduce){.track .seg{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <canvas id="face" role="img" aria-label="ASCII portrait of Yuma"></canvas>
+    <div>
+      <h1>Hi, I'm Yuma</h1>
+      <p>I'm a .NET developer who builds scalable APIs, modern web applications and automated backend systems.</p>
+      <p class="muted">Move across the portrait to scatter it. Click or tap to scramble it.</p>
+      <p class="links"><a href="https://github.com/yuumaadbro">GitHub</a><a href="https://www.linkedin.com/in/jes%C3%BAs-blanco-astilleros-116a61271/">LinkedIn</a></p>
+    </div>
+  </div>
+
+  <section id="code">
+    <h2>Code in my public repos</h2>
+    <p class="muted">Turn languages on and off, or point at a bar for the detail.</p>
+    <div class="bar" id="filters"></div>
+    <div id="chart"></div>
+    <details><summary>Show as a table</summary><div class="scroll"><table id="table"></table></div></details>
+  </section>
+
+  <section>
+    <h2>My stack</h2>
+    <p class="muted">Drag any node. Point at one to see what it connects to.</p>
+    <canvas id="graph" role="img" aria-label="Graph of the stack. Backend: C#, .NET 10, ASP.NET Core, REST, gRPC. Frontend: TypeScript, JavaScript, Angular, Blazor, HTML, CSS. Data: SQL Server, MongoDB. Ship: Docker, IIS, Azure, Git."></canvas>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const FONT = getComputedStyle(document.body).fontFamily;
+
+function fit(canvas, w, h) {
+  const d = devicePixelRatio || 1;
+  canvas.width = w * d; canvas.height = h * d;
+  const c = canvas.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0);
+  return c;
+}
+// Runs step() each frame until it returns false; the returned function restarts it.
+function loop(canvas, step) {
+  let running = false, visible = true;
+  const tick = () => { running = visible && step(); if (running) requestAnimationFrame(tick); };
+  const wake = () => { if (!running) { running = true; requestAnimationFrame(tick); } };
+  new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) wake(); }).observe(canvas);
+  return wake;
+}
+
+/* Portrait */
+{
+  const cv = $('face'), cells = [], rows = DATA.ascii.length;
+  const cols = Math.max(...DATA.ascii.map(r => r.reduce((n, [t]) => n + t.length, 0)));
+  DATA.ascii.forEach((row, y) => {
+    let x = 0;
+    for (const [text, colour] of row) for (const ch of text) {
+      if (ch !== ' ') cells.push({ x, y, ch, colour, dx: 0, dy: 0, vx: 0, vy: 0 });
+      x++;
+    }
+  });
+  const CH = 1.88, NOISE = '01{}<>/;=#$&';
+  let c, u, W, mouse = null, until = 0;
+  const size = () => {
+    W = cv.clientWidth; u = W / cols;
+    const h = rows * u * CH;
+    cv.style.height = h + 'px';
+    c = fit(cv, W, h);
+  };
+  const wake = loop(cv, () => {
+    const now = performance.now(), R = W * .13;
+    let busy = now < until;
+    c.clearRect(0, 0, W, rows * u * CH);
+    c.font = `700 ${u * 1.66}px ${FONT}`;
+    c.textBaseline = 'middle'; c.textAlign = 'center';
+    for (const p of cells) {
+      const px = (p.x + .5) * u, py = (p.y + .5) * u * CH;
+      if (mouse && !calm) {
+        const ax = px + p.dx - mouse.x, ay = py + p.dy - mouse.y, d = Math.hypot(ax, ay) || 1;
+        if (d < R) { const f = (1 - d / R) * 2.6; p.vx += ax / d * f; p.vy += ay / d * f; }
+      }
+      p.vx = (p.vx - p.dx * .06) * .84; p.vy = (p.vy - p.dy * .06) * .84;
+      p.dx += p.vx; p.dy += p.vy;
+      if (Math.abs(p.dx) + Math.abs(p.dy) + Math.abs(p.vx) + Math.abs(p.vy) > .05) busy = true;
+      // The scramble resolves from top to bottom.
+      const noisy = now < until - (1 - p.y / rows) * 900;
+      c.fillStyle = p.colour;
+      c.fillText(noisy ? NOISE[Math.random() * NOISE.length | 0] : p.ch, px + p.dx, py + p.dy);
+    }
+    return busy;
+  });
+  cv.addEventListener('pointermove', e => {
+    const r = cv.getBoundingClientRect();
+    mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; wake();
+  });
+  for (const t of ['pointerleave', 'pointercancel']) cv.addEventListener(t, () => { mouse = null; wake(); });
+  cv.addEventListener('click', () => { if (!calm) { until = performance.now() + 1500; wake(); } });
+  addEventListener('resize', () => { size(); wake(); });
+  size(); wake();
+}
+
+/* Code chart */
+{
+  const SERIES = [['C#', '#d9593f'], ['Python', '#2f9bd0'], ['Other', '#c98a2e']];
+  const on = new Set(SERIES.map(s => s[0]));
+  const kb = n => (n / 1000).toFixed(n && n < 10000 ? 1 : 0) + ' kB';
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const repos = Object.entries(DATA.repos).sort((a, b) => sum(b[1]) - sum(a[1])).map(([name, langs]) => {
+    const parts = { 'C#': langs['C#'] || 0, Python: langs.Python || 0 };
+    parts.Other = sum(langs) - parts['C#'] - parts.Python;
+    const others = Object.entries(langs).filter(([k]) => k !== 'C#' && k !== 'Python').map(([k, v]) => `${k} ${kb(v)}`).join(', ');
+    return { name, parts, others };
+  });
+  const tip = $('tip'), hide = () => { tip.hidden = true; };
+  const show = (r, s, x, y) => {
+    const b = document.createElement('b');
+    b.textContent = kb(r.parts[s]);
+    tip.replaceChildren(b, `${s} in ${r.name}`);
+    if (s === 'Other') { const d = document.createElement('div'); d.textContent = r.others; tip.append(d); }
+    tip.hidden = false;
+    tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px';
+  };
+  addEventListener('scroll', hide, { passive: true });
+  for (const r of repos) {
+    const el = document.createElement('div'), name = document.createElement('a'), track = document.createElement('div');
+    el.className = 'row'; name.className = 'name'; track.className = 'track';
+    name.textContent = r.name; name.href = `https://github.com/${DATA.user}/${r.name}`;
+    r.segs = {};
+    for (const [s, colour] of SERIES) {
+      if (!r.parts[s]) continue;
+      const b = document.createElement('button');
+      b.className = 'seg'; b.style.setProperty('--c', colour);
+      b.setAttribute('aria-label', `${r.name}, ${s}: ${kb(r.parts[s])}`);
+      b.onpointermove = e => show(r, s, e.clientX, e.clientY);
+      b.onfocus = b.onclick = () => { const q = b.getBoundingClientRect(); show(r, s, q.left, q.top); };
+      b.onpointerleave = b.onblur = hide;
+      r.segs[s] = b; track.append(b);
+    }
+    r.total = document.createElement('span'); r.total.className = 'total';
+    track.append(r.total); el.append(name, track); $('chart').append(el);
+  }
+  const draw = () => {
+    hide();
+    const totals = repos.map(r => SERIES.reduce((n, [s]) => n + (on.has(s) ? r.parts[s] : 0), 0));
+    const peak = Math.max(...totals, 1);
+    repos.forEach((r, i) => {
+      const last = Object.keys(r.segs).filter(s => on.has(s)).at(-1);
+      for (const s in r.segs) {
+        const b = r.segs[s];
+        b.style.display = on.has(s) ? '' : 'none';
+        b.style.width = `calc((100% - 90px) * ${r.parts[s] / peak})`;
+        b.classList.toggle('end', s === last);
+      }
+      r.total.textContent = kb(totals[i]);
+    });
+  };
+  for (const [s, colour] of SERIES) {
+    const b = document.createElement('button'), k = document.createElement('span');
+    b.setAttribute('aria-pressed', true); b.style.setProperty('--c', colour);
+    k.className = 'key'; b.append(k, s);
+    b.onclick = () => {
+      on.has(s) ? on.delete(s) : on.add(s);
+      if (!on.size) SERIES.forEach(x => on.add(x[0]));
+      [...$('filters').children].forEach((el, i) => el.setAttribute('aria-pressed', on.has(SERIES[i][0])));
+      draw();
+    };
+    $('filters').append(b);
+  }
+  const row = (cells, tag) => {
+    const tr = $('table').insertRow();
+    for (const t of cells) { const c = document.createElement(tag); c.textContent = t; tr.append(c); }
+  };
+  row(['Repo', 'Language', 'Size'], 'th');
+  for (const [name, langs] of Object.entries(DATA.repos)) for (const [l, n] of Object.entries(langs)) row([name, l, kb(n)], 'td');
+  draw();
+}
+
+/* Stack graph */
+{
+  const TREE = {
+    Yuma: ['Backend', 'Frontend', 'Data', 'Ship'],
+    Backend: ['C#'], 'C#': ['.NET 10'], '.NET 10': ['ASP.NET Core'],
+    'ASP.NET Core': ['REST', 'gRPC', 'Blazor'],
+    Frontend: ['TypeScript', 'JavaScript', 'Blazor', 'HTML', 'CSS'], TypeScript: ['Angular'],
+    Data: ['SQL Server', 'MongoDB'], Ship: ['Docker', 'IIS', 'Azure', 'Git'],
+  };
+  const cv = $('graph'), nodes = new Map(), links = [];
+  const node = id => {
+    if (!nodes.has(id)) {
+      const a = nodes.size * 2.4, r = 14 * Math.sqrt(nodes.size);
+      nodes.set(id, { id, x: Math.cos(a) * r, y: Math.sin(a) * r, vx: 0, vy: 0, near: new Set([id]),
+        kind: id === 'Yuma' ? 0 : TREE.Yuma.includes(id) ? 1 : 2 });
+    }
+    return nodes.get(id);
+  };
+  for (const a in TREE) for (const b of TREE[a]) {
+    const A = node(a), B = node(b);
+    links.push([A, B]); A.near.add(b); B.near.add(a);
+  }
+  const all = [...nodes.values()];
+  let c, W, H, held = null, over = null, heat = 1;
+  const size = () => {
+    W = cv.clientWidth; H = cv.clientHeight; c = fit(cv, W, H);
+    c.font = `600 13px ${FONT}`;
+    for (const n of all) { n.w = c.measureText(n.id).width / 2 + 12; n.h = 15; }
+    heat = 1;
+  };
+  const physics = () => {
+    const L = Math.min(W, 900) / 10 + 18, sx = Math.min(1, H / W), sy = Math.min(1, W / H);
+    for (const a of all) {
+      a.vx -= a.x * .012 * sx * heat; a.vy -= a.y * .012 * sy * heat;
+      for (const b of all) if (a !== b) {
+        const dx = a.x - b.x || .1, dy = a.y - b.y || .1, d2 = dx * dx + dy * dy + 40;
+        a.vx += dx / d2 * 85 * heat; a.vy += dy / d2 * 85 * heat;
+        // Push apart labels whose boxes overlap.
+        const ox = a.w + b.w + 8 - Math.abs(dx), oy = a.h + b.h + 8 - Math.abs(dy);
+        if (ox > 0 && oy > 0) { if (ox < oy) a.vx += Math.sign(dx) * ox * .12; else a.vy += Math.sign(dy) * oy * .12; }
+      }
+    }
+    for (const [a, b] of links) {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - L) * .035 * heat;
+      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+    }
+    for (const n of all) {
+      n.vx *= .78; n.vy *= .78;
+      if (n !== held) { n.x += n.vx; n.y += n.vy; }
+      n.x = Math.max(n.w + 6 - W / 2, Math.min(W / 2 - n.w - 6, n.x));
+      n.y = Math.max(n.h + 6 - H / 2, Math.min(H / 2 - n.h - 6, n.y));
+    }
+    heat = held ? Math.max(heat, .6) : heat * .985;
+  };
+  const paint = () => {
+    const focus = held || over;
+    c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H / 2);
+    for (const [a, b] of links) {
+      const hot = focus && (a === focus || b === focus);
+      c.strokeStyle = hot ? '#dba062' : '#3b4b52'; c.globalAlpha = focus && !hot ? .35 : 1; c.lineWidth = hot ? 2 : 1.25;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+    c.font = `600 13px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const n of all) {
+      c.globalAlpha = 1; c.beginPath(); c.roundRect(n.x - n.w, n.y - n.h, n.w * 2, n.h * 2, 6);
+      c.fillStyle = '#12191c'; c.fill();
+      c.globalAlpha = focus && !focus.near.has(n.id) ? .35 : 1;
+      c.fillStyle = ['#e8694e', '#dba062', '#1c262a'][n.kind]; c.fill();
+      c.lineWidth = 1; c.strokeStyle = n.kind === 2 ? '#3b4b52' : c.fillStyle; c.stroke();
+      c.fillStyle = n.kind === 2 ? '#ebe3d8' : '#12191c'; c.fillText(n.id, n.x, n.y + 1);
+    }
+    c.restore();
+  };
+  const wake = loop(cv, () => { physics(); paint(); return heat > .02 || !!held; });
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left - W / 2, e.clientY - r.top - H / 2]; };
+  const hit = ([x, y]) => all.findLast(n => Math.abs(x - n.x) < n.w + 4 && Math.abs(y - n.y) < n.h + 5) || null;
+  cv.addEventListener('pointerdown', e => { held = hit(pos(e)); if (held) { cv.setPointerCapture(e.pointerId); wake(); } });
+  // A touch that starts on a node drags it; anywhere else it scrolls the page.
+  cv.addEventListener('touchstart', e => { if (hit(pos(e.touches[0]))) e.preventDefault(); }, { passive: false });
+  cv.addEventListener('pointermove', e => {
+    const p = pos(e);
+    if (held) { [held.x, held.y] = p; heat = Math.max(heat, .6); wake(); }
+    else { const n = hit(p); if (n !== over) { over = n; paint(); } }
+  });
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { held = null; });
+  cv.addEventListener('pointerleave', () => { over = null; if (!held) paint(); });
+  const settle = () => { size(); for (let i = 0; i < 500; i++) physics(); paint(); };
+  addEventListener('resize', settle);
+  settle();
+}
+</script>
+</body>
+</html>

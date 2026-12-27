@@ -1,0 +1,17 @@
+{
+  "CryptoToolsAPI": {
+    "C#": 60927
+  },
+  "devsecops-m10-jwt-identity-attack": {
+    "C#": 28801,
+    "Dockerfile": 976,
+    "Mermaid": 971
+  },
+  "tfm-iam-attack-lab": {
+    "C#": 39982,
+    "Python": 6447,
+    "Dockerfile": 1847,
+    "Shell": 1285,
+    "PowerShell": 1190
+  }
+}
